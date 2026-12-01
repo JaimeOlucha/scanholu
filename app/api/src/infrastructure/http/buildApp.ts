@@ -61,6 +61,7 @@ const pushBodySchema = z.object({
 export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> {
   const app = Fastify({
     logger: deps.env.NODE_ENV !== 'test',
+    trustProxy: true,
     bodyLimit: 52 * 1024 * 1024,
   });
 

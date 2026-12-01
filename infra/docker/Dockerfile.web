@@ -6,6 +6,7 @@ RUN corepack enable && corepack prepare pnpm@10.33.2 --activate
 
 COPY pnpm-workspace.yaml package.json pnpm-lock.yaml ./
 COPY app/web/package.json ./app/web/package.json
+COPY app/api/package.json ./app/api/package.json
 
 RUN pnpm install --filter @scanholu/web --frozen-lockfile
 

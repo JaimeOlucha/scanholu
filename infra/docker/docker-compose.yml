@@ -4,7 +4,7 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-scanholu}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-scanholu_dev_change_me}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in Coolify environment}
       POSTGRES_DB: ${POSTGRES_DB:-scanholu}
     volumes:
       - scanholu_pgdata:/var/lib/postgresql/data
@@ -23,13 +23,13 @@ services:
       db:
         condition: service_healthy
     environment:
-      NODE_ENV: ${NODE_ENV:-production}
-      DATABASE_URL: postgresql://${POSTGRES_USER:-scanholu}:${POSTGRES_PASSWORD:-scanholu_dev_change_me}@db:5432/${POSTGRES_DB:-scanholu}?schema=public
+      NODE_ENV: production
+      DATABASE_URL: postgresql://${POSTGRES_USER:-scanholu}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-scanholu}?schema=public
       API_PORT: 3000
       API_HOST: 0.0.0.0
-      WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost:8080}
-      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-dev_access_secret_replace_in_production_32chars}
-      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-dev_refresh_secret_replace_in_production_32chars}
+      WEB_ORIGIN: ${WEB_ORIGIN:?Set WEB_ORIGIN e.g. https://scanholu.holu.es}
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?Set JWT_ACCESS_SECRET >= 32 chars}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?Set JWT_REFRESH_SECRET >= 32 chars}
       STORAGE_DIR: /app/data/pdfs
     volumes:
       - scanholu_pdfs:/app/data/pdfs
@@ -44,8 +44,8 @@ services:
     restart: unless-stopped
     depends_on:
       - api
-    ports:
-      - "${WEB_PORT:-8080}:8080"
+    expose:
+      - "8080"
 
 volumes:
   scanholu_pgdata:
