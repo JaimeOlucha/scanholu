@@ -1,0 +1,49 @@
+# Dependencies and builds
+node_modules/
+dist/
+build/
+.vite/
+.turbo/
+*.tsbuildinfo
+
+# Environment, secrets, and runtime data (NEVER commit)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+data/
+app/api/data/
+*.db
+*.sqlite
+
+# Quality reports and test artifacts
+reports/
+coverage/
+test-results/
+playwright-report/
+.lighthouseci/
+
+# Private local methodology, internal specs, and prototype reference
+claude-design/
+AGENTS.md
+CLAUDE.md
+MEMORY.md
+specs/
+docs/constitution.md
+docs/02-metodologia/
+docs/03-progreso/
+docs/04-lanzamiento/
+docs/02-arquitectura/FUNCIONALIDADES_Y_PWA.md
+
+# Local editor and OS files
+.DS_Store
+Thumbs.db
+*.log
+.vscode/settings.json
+.idea/
+
+# Local AI agent settings (machine-specific)
+.claude/

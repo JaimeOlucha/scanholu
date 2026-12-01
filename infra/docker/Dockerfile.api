@@ -1,0 +1,38 @@
+# Stage 1: Build API + Prisma Client
+FROM node:22-alpine AS builder
+WORKDIR /repo
+
+RUN corepack enable && corepack prepare pnpm@10.33.2 --activate
+
+COPY pnpm-workspace.yaml package.json pnpm-lock.yaml ./
+COPY app/api/package.json ./app/api/package.json
+
+RUN pnpm install --filter @scanholu/api --frozen-lockfile
+
+COPY app/api ./app/api
+
+RUN pnpm --filter @scanholu/api prisma:generate \
+ && pnpm --filter @scanholu/api build
+
+# Stage 2: Minimal production runtime
+FROM node:22-alpine AS runner
+WORKDIR /app
+
+ENV NODE_ENV=production
+RUN addgroup -S scanholu && adduser -S scanholu -G scanholu \
+ && mkdir -p /app/data/pdfs && chown -R scanholu:scanholu /app
+
+COPY --from=builder --chown=scanholu:scanholu /repo/node_modules ./node_modules
+COPY --from=builder --chown=scanholu:scanholu /repo/app/api/node_modules ./app/api/node_modules
+COPY --from=builder --chown=scanholu:scanholu /repo/app/api/package.json ./app/api/package.json
+COPY --from=builder --chown=scanholu:scanholu /repo/app/api/prisma ./app/api/prisma
+COPY --from=builder --chown=scanholu:scanholu /repo/app/api/dist ./app/api/dist
+
+WORKDIR /app/app/api
+USER scanholu
+
+EXPOSE 3000
+HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
+  CMD wget -qO- http://127.0.0.1:3000/healthz || exit 1
+
+CMD ["sh", "-c", "npx prisma migrate deploy && node dist/main.js"]
