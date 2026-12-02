@@ -47,6 +47,10 @@ export class PrismaUserRepository implements UserRepository {
     return row ? { ...row, profile: asProfile(row.profile) } : null;
   }
 
+  async count(): Promise<number> {
+    return this.prisma.user.count();
+  }
+
   async create(input: {
     username: string;
     passwordHash: string;

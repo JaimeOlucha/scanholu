@@ -411,17 +411,17 @@ export function App({ pwaUpdate }: { pwaUpdate: (() => void) | null }) {
   if (!authReady) return <BootScreen />;
 
   if (!account) {
+    const regCfg = syncEngine.registrationConfig;
     return (
       <>
         <AuthScreen
-          serverLine={
-            syncEngine.isLocalMode
-              ? 'Modo local · las cuentas se guardan en este dispositivo'
-              : `Conectado a ${syncEngine.apiHost || 'API Scanholu'}`
-          }
-          onAuth={async (mode, u, pw, nm) => {
+          allowRegistration={regCfg.allowRegistration}
+          requireInviteCode={regCfg.requireInviteCode}
+          onAuth={async (mode, u, pw, nm, inviteCode) => {
             const acc =
-              mode === 'signup' ? await syncEngine.signUp(u, pw, nm) : await syncEngine.signIn(u, pw);
+              mode === 'signup'
+                ? await syncEngine.signUp(u, pw, nm, inviteCode)
+                : await syncEngine.signIn(u, pw);
             await enterAccount(acc);
           }}
         />
@@ -921,11 +921,6 @@ export function App({ pwaUpdate }: { pwaUpdate: (() => void) | null }) {
             <div style={{ fontSize: 18, fontWeight: 600 }}>{displayName}</div>
             <div style={{ fontSize: 13.5, color: 'var(--ink3)', marginTop: 2 }}>@{account.username}</div>
           </div>
-        </div>
-        <div style={{ fontSize: 13, color: 'var(--ink2)', lineHeight: 1.5, padding: '0 4px' }}>
-          {syncEngine.isLocalMode
-            ? 'Tus firmas, sellos y documentos se guardan de forma privada en este dispositivo.'
-            : 'Conectado a la API de Scanholu. Inicia sesión en otro móvil para ver tus documentos sincronizados.'}
         </div>
         <button
           type="button"

@@ -29,6 +29,9 @@ class MemoryUserRepo implements UserRepository {
   async findByUsername(username: string) {
     return [...this.map.values()].find((u) => u.username === username) ?? null;
   }
+  async count() {
+    return this.map.size;
+  }
   async create(input: { username: string; passwordHash: string; profile: UserProfile }) {
     const user: UserEntity = {
       id: randomUUID(),
@@ -102,9 +105,24 @@ class MemoryBlobStorage implements BlobStoragePort {
   async delete(ownerId: string, docId: string) {
     this.map.delete(`${ownerId}:${docId}`);
   }
+  async getUserUsageBytes(ownerId: string, excludeDocId?: string) {
+    let total = 0;
+    const prefix = `${ownerId}:`;
+    const excludeKey = excludeDocId ? `${ownerId}:${excludeDocId}` : null;
+    for (const [k, buf] of this.map.entries()) {
+      if (k.startsWith(prefix) && k !== excludeKey) total += buf.byteLength;
+    }
+    return total;
+  }
 }
 
-async function createTestApp() {
+async function createTestApp(overrides: {
+  allowRegistration?: boolean;
+  inviteCode?: string;
+  maxUsers?: number;
+  maxPdfBytes?: number;
+  maxUserStorageBytes?: number;
+} = {}) {
   const env = loadEnv({ NODE_ENV: 'test' });
   const users = new MemoryUserRepo();
   const refresh = new MemoryRefreshRepo();
@@ -114,9 +132,16 @@ async function createTestApp() {
   const tokens = new JwtTokenService(env.JWT_ACCESS_SECRET, env.JWT_REFRESH_SECRET);
   return buildApp({
     env,
-    authService: new AuthService(users, refresh, hasher, tokens),
+    authService: new AuthService(users, refresh, hasher, tokens, {
+      allowRegistration: overrides.allowRegistration ?? true,
+      inviteCode: overrides.inviteCode ?? '',
+      maxUsers: overrides.maxUsers ?? 50,
+    }),
     syncService: new SyncService(sync, blobs),
-    blobService: new BlobService(blobs),
+    blobService: new BlobService(blobs, {
+      maxPdfBytes: overrides.maxPdfBytes ?? 25 * 1024 * 1024,
+      maxUserStorageBytes: overrides.maxUserStorageBytes ?? 150 * 1024 * 1024,
+    }),
     tokenService: tokens,
   });
 }
@@ -322,5 +347,75 @@ describe('Scanholu API (CA-6: multi-user isolation & auth)', () => {
     expect(del.statusCode).toBe(204);
 
     await app.close();
+  });
+
+  it('enforces ALLOW_REGISTRATION=false, INVITE_CODE, MAX_USERS, and storage quotas', async () => {
+    // 1. Registration disabled
+    const closedApp = await createTestApp({ allowRegistration: false });
+    const cfgClosed = await closedApp.inject({ method: 'GET', url: '/api/v1/auth/config' });
+    expect(cfgClosed.statusCode).toBe(200);
+    expect(cfgClosed.json()).toEqual({ allowRegistration: false, requireInviteCode: false });
+
+    const blockedReg = await closedApp.inject({
+      method: 'POST',
+      url: '/api/v1/auth/register',
+      payload: { username: 'bot1', password: 'password123' },
+    });
+    expect(blockedReg.statusCode).toBe(403);
+    await closedApp.close();
+
+    // 2. Invite code + maxUsers=1 + tight storage quota (50 bytes)
+    const inviteApp = await createTestApp({
+      allowRegistration: true,
+      inviteCode: 'HOLU-2026',
+      maxUsers: 1,
+      maxUserStorageBytes: 50,
+    });
+    const cfgInv = await inviteApp.inject({ method: 'GET', url: '/api/v1/auth/config' });
+    expect(cfgInv.json()).toEqual({ allowRegistration: true, requireInviteCode: true });
+
+    const wrongCode = await inviteApp.inject({
+      method: 'POST',
+      url: '/api/v1/auth/register',
+      payload: { username: 'bot2', password: 'password123', inviteCode: 'WRONG' },
+    });
+    expect(wrongCode.statusCode).toBe(403);
+
+    const okReg = await inviteApp.inject({
+      method: 'POST',
+      url: '/api/v1/auth/register',
+      payload: { username: 'invited1', password: 'password123', inviteCode: 'HOLU-2026' },
+    });
+    expect(okReg.statusCode).toBe(201);
+    const token = okReg.json().accessToken as string;
+
+    // Exceeds MAX_USERS=1
+    const overMaxUsers = await inviteApp.inject({
+      method: 'POST',
+      url: '/api/v1/auth/register',
+      payload: { username: 'invited2', password: 'password123', inviteCode: 'HOLU-2026' },
+    });
+    expect(overMaxUsers.statusCode).toBe(403);
+
+    // Storage quota enforcement (50 bytes max)
+    const pdf1 = Buffer.from('%PDF-1.7 ' + 'a'.repeat(25)); // 34 bytes -> OK
+    const put1 = await inviteApp.inject({
+      method: 'PUT',
+      url: '/api/v1/blobs/doc_q1',
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/pdf' },
+      payload: pdf1,
+    });
+    expect(put1.statusCode).toBe(204);
+
+    const pdf2 = Buffer.from('%PDF-1.7 ' + 'b'.repeat(25)); // 34 + 34 = 68 > 50 -> 413
+    const put2 = await inviteApp.inject({
+      method: 'PUT',
+      url: '/api/v1/blobs/doc_q2',
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/pdf' },
+      payload: pdf2,
+    });
+    expect(put2.statusCode).toBe(413);
+
+    await inviteApp.close();
   });
 });

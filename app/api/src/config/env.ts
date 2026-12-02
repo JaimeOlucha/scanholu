@@ -1,5 +1,13 @@
 import { z } from 'zod';
 
+const boolString = z
+  .union([z.boolean(), z.string()])
+  .transform((v) => {
+    if (typeof v === 'boolean') return v;
+    const norm = v.trim().toLowerCase();
+    return norm !== 'false' && norm !== '0' && norm !== 'no' && norm !== 'off';
+  });
+
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   API_PORT: z.coerce.number().int().positive().default(3000),
@@ -9,6 +17,11 @@ const envSchema = z.object({
   JWT_ACCESS_SECRET: z.string().min(16).default('scanholu_dev_access_secret_key_32chars'),
   JWT_REFRESH_SECRET: z.string().min(16).default('scanholu_dev_refresh_secret_key_32chars'),
   STORAGE_DIR: z.string().default('./data/pdfs'),
+  ALLOW_REGISTRATION: boolString.default(true),
+  INVITE_CODE: z.string().default(''),
+  MAX_USERS: z.coerce.number().int().min(0).default(50),
+  MAX_USER_STORAGE_MB: z.coerce.number().int().min(0).default(150),
+  MAX_PDF_SIZE_MB: z.coerce.number().int().min(1).max(100).default(25),
 });
 
 export type AppEnv = z.infer<typeof envSchema>;

@@ -31,6 +31,11 @@ services:
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?Set JWT_ACCESS_SECRET >= 32 chars}
       JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?Set JWT_REFRESH_SECRET >= 32 chars}
       STORAGE_DIR: /app/data/pdfs
+      ALLOW_REGISTRATION: ${ALLOW_REGISTRATION:-true}
+      INVITE_CODE: ${INVITE_CODE:-}
+      MAX_USERS: ${MAX_USERS:-50}
+      MAX_USER_STORAGE_MB: ${MAX_USER_STORAGE_MB:-150}
+      MAX_PDF_SIZE_MB: ${MAX_PDF_SIZE_MB:-25}
     volumes:
       - scanholu_pdfs:/app/data/pdfs
 

@@ -39,6 +39,7 @@ class SyncEngine {
   private accessToken: string | null = null;
   private account: AccountInfo | null = null;
   private apiAvailable = false;
+  private authConfig = { allowRegistration: true, requireInviteCode: false };
   private state: SyncState = 'local';
   private listeners = new Set<(s: SyncState) => void>();
 
@@ -64,6 +65,10 @@ class SyncEngine {
     return !this.apiAvailable || this.account?.mode === 'local';
   }
 
+  get registrationConfig(): { allowRegistration: boolean; requireInviteCode: boolean } {
+    return this.authConfig;
+  }
+
   get apiHost(): string {
     if (!this.apiAvailable || !API_BASE) return '';
     try {
@@ -82,6 +87,21 @@ class SyncEngine {
         });
         const isJson = res.headers.get('content-type')?.includes('application/json') ?? false;
         this.apiAvailable = isJson && res.status !== 404 && res.status < 500;
+        if (this.apiAvailable) {
+          const cfgRes = await fetch(`${API_BASE}/auth/config`).catch(() => null);
+          if (cfgRes?.ok) {
+            const cfg = (await cfgRes.json().catch(() => null)) as {
+              allowRegistration?: boolean;
+              requireInviteCode?: boolean;
+            } | null;
+            if (cfg) {
+              this.authConfig = {
+                allowRegistration: cfg.allowRegistration ?? true,
+                requireInviteCode: cfg.requireInviteCode ?? false,
+              };
+            }
+          }
+        }
         if (this.apiAvailable && res.ok) {
           const data = (await res.json()) as {
             user: { id: string; username: string; profile: Partial<UserProfile> };
@@ -145,14 +165,24 @@ class SyncEngine {
     return res;
   }
 
-  async signUp(username: string, password: string, name: string): Promise<AccountInfo> {
+  async signUp(
+    username: string,
+    password: string,
+    name: string,
+    inviteCode?: string,
+  ): Promise<AccountInfo> {
     const cleanUser = username.trim();
     if (this.apiAvailable && API_BASE) {
       const res = await fetch(`${API_BASE}/auth/register`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ username: cleanUser, password, name: name.trim() }),
+        body: JSON.stringify({
+          username: cleanUser,
+          password,
+          name: name.trim(),
+          ...(inviteCode?.trim() ? { inviteCode: inviteCode.trim() } : {}),
+        }),
       });
       const body = (await res.json().catch(() => ({}))) as {
         user?: { id: string; username: string; profile: Partial<UserProfile> };

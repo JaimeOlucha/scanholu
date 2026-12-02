@@ -27,9 +27,16 @@ async function main() {
 
   const app = await buildApp({
     env,
-    authService: new AuthService(userRepo, refreshRepo, hasher, tokenService),
+    authService: new AuthService(userRepo, refreshRepo, hasher, tokenService, {
+      allowRegistration: env.ALLOW_REGISTRATION,
+      inviteCode: env.INVITE_CODE,
+      maxUsers: env.MAX_USERS,
+    }),
     syncService: new SyncService(syncRepo, blobStorage),
-    blobService: new BlobService(blobStorage),
+    blobService: new BlobService(blobStorage, {
+      maxPdfBytes: env.MAX_PDF_SIZE_MB * 1024 * 1024,
+      maxUserStorageBytes: env.MAX_USER_STORAGE_MB * 1024 * 1024,
+    }),
     tokenService,
   });
 

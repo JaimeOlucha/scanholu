@@ -31,6 +31,7 @@ const registerBodySchema = z.object({
   username: z.string().min(3).max(32),
   password: z.string().min(6).max(128),
   name: z.string().max(120).optional(),
+  inviteCode: z.string().max(128).optional(),
 });
 
 const loginBodySchema = z.object({
@@ -120,6 +121,9 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
 
   // Healthcheck
   app.get('/healthz', async () => ({ status: 'ok', service: 'scanholu-api' }));
+
+  // Public auth capability flags (never exposes invite code or limits)
+  app.get('/api/v1/auth/config', async () => deps.authService.getPublicConfig());
 
   // Auth routes (strict brute-force rate limiting)
   app.post(

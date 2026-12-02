@@ -51,18 +51,28 @@ export function BootScreen() {
 }
 
 interface AuthScreenProps {
-  serverLine: string;
-  onAuth: (mode: 'login' | 'signup', username: string, password: string, name: string) => Promise<void>;
+  allowRegistration: boolean;
+  requireInviteCode: boolean;
+  onAuth: (
+    mode: 'login' | 'signup',
+    username: string,
+    password: string,
+    name: string,
+    inviteCode?: string,
+  ) => Promise<void>;
 }
 
-export function AuthScreen({ serverLine, onAuth }: AuthScreenProps) {
+export function AuthScreen({ allowRegistration, requireInviteCode, onAuth }: AuthScreenProps) {
   const [mode, setMode] = useState<'login' | 'signup'>('login');
   const [name, setName] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [inviteCode, setInviteCode] = useState('');
   const [showPw, setShowPw] = useState(false);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+
+  const effectiveMode = allowRegistration ? mode : 'login';
 
   const submit = async () => {
     const u = username.trim();
@@ -71,10 +81,13 @@ export function AuthScreen({ serverLine, onAuth }: AuthScreenProps) {
       return setErr('Usuario: mínimo 3 caracteres (letras, números, punto o guion)');
     }
     if (password.length < 6) return setErr('La contraseña debe tener al menos 6 caracteres');
+    if (effectiveMode === 'signup' && requireInviteCode && !inviteCode.trim()) {
+      return setErr('Introduce el código de invitación');
+    }
     setBusy(true);
     setErr('');
     try {
-      await onAuth(mode, u, password, name.trim());
+      await onAuth(effectiveMode, u, password, name.trim(), inviteCode.trim());
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'No se pudo iniciar sesión');
       setBusy(false);
@@ -131,45 +144,47 @@ export function AuthScreen({ serverLine, onAuth }: AuthScreenProps) {
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: '1fr 1fr',
-              padding: 3,
-              borderRadius: 14,
-              background: 'var(--sf2)',
-              gap: 2,
-            }}
-          >
-            {(
-              [
-                { id: 'login', label: 'Iniciar sesión' },
-                { id: 'signup', label: 'Crear cuenta' },
-              ] as const
-            ).map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => {
-                  setMode(t.id);
-                  setErr('');
-                }}
-                style={{
-                  height: 42,
-                  borderRadius: 11,
-                  border: 0,
-                  background: mode === t.id ? 'var(--sf)' : 'transparent',
-                  color: mode === t.id ? 'var(--ink)' : 'var(--ink2)',
-                  boxShadow: mode === t.id ? '0 1px 3px rgba(0,0,0,.12)' : 'none',
-                  cursor: 'pointer',
-                  fontSize: 14,
-                  fontWeight: 550,
-                }}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
+          {allowRegistration && (
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: '1fr 1fr',
+                padding: 3,
+                borderRadius: 14,
+                background: 'var(--sf2)',
+                gap: 2,
+              }}
+            >
+              {(
+                [
+                  { id: 'login', label: 'Iniciar sesión' },
+                  { id: 'signup', label: 'Crear cuenta' },
+                ] as const
+              ).map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => {
+                    setMode(t.id);
+                    setErr('');
+                  }}
+                  style={{
+                    height: 42,
+                    borderRadius: 11,
+                    border: 0,
+                    background: effectiveMode === t.id ? 'var(--sf)' : 'transparent',
+                    color: effectiveMode === t.id ? 'var(--ink)' : 'var(--ink2)',
+                    boxShadow: effectiveMode === t.id ? '0 1px 3px rgba(0,0,0,.12)' : 'none',
+                    cursor: 'pointer',
+                    fontSize: 14,
+                    fontWeight: 550,
+                  }}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+          )}
 
           <div
             style={{
@@ -181,7 +196,7 @@ export function AuthScreen({ serverLine, onAuth }: AuthScreenProps) {
               overflow: 'hidden',
             }}
           >
-            {mode === 'signup' && (
+            {effectiveMode === 'signup' && (
               <label
                 style={{
                   display: 'flex',
@@ -242,6 +257,8 @@ export function AuthScreen({ serverLine, onAuth }: AuthScreenProps) {
                 gap: 12,
                 height: 56,
                 padding: '0 8px 0 16px',
+                borderBottom:
+                  effectiveMode === 'signup' && requireInviteCode ? '1px solid var(--line)' : 0,
               }}
             >
               <span className="ms" style={{ fontSize: 21, color: 'var(--ink3)' }}>
@@ -253,7 +270,7 @@ export function AuthScreen({ serverLine, onAuth }: AuthScreenProps) {
                 onChange={(e) => setPassword(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && void submit()}
                 placeholder="Contraseña"
-                autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+                autoComplete={effectiveMode === 'signup' ? 'new-password' : 'current-password'}
                 style={{ flex: 1, minWidth: 0, border: 0, background: 'transparent', fontSize: 16 }}
               />
               <button
@@ -277,6 +294,29 @@ export function AuthScreen({ serverLine, onAuth }: AuthScreenProps) {
                 </span>
               </button>
             </label>
+            {effectiveMode === 'signup' && requireInviteCode && (
+              <label
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 12,
+                  height: 56,
+                  padding: '0 16px',
+                }}
+              >
+                <span className="ms" style={{ fontSize: 21, color: 'var(--ink3)' }}>
+                  key
+                </span>
+                <input
+                  value={inviteCode}
+                  onChange={(e) => setInviteCode(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && void submit()}
+                  placeholder="Código de invitación"
+                  autoComplete="off"
+                  style={{ flex: 1, minWidth: 0, border: 0, background: 'transparent', fontSize: 16 }}
+                />
+              </label>
+            )}
           </div>
 
           {err && (
@@ -333,27 +373,12 @@ export function AuthScreen({ serverLine, onAuth }: AuthScreenProps) {
                   animation: 'smSpin .8s linear infinite',
                 }}
               />
-            ) : mode === 'signup' ? (
+            ) : effectiveMode === 'signup' ? (
               'Crear cuenta'
             ) : (
               'Entrar'
             )}
           </button>
-
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 6,
-              height: 36,
-              fontSize: 12.5,
-              color: 'var(--ink3)',
-            }}
-          >
-            <span style={{ width: 7, height: 7, borderRadius: '50%', background: 'var(--ok)' }} />
-            {serverLine}
-          </div>
         </div>
       </div>
     </div>

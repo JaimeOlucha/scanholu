@@ -9,6 +9,7 @@ import type {
 export interface UserRepository {
   findById(id: string): Promise<UserEntity | null>;
   findByUsername(username: string): Promise<UserEntity | null>;
+  count(): Promise<number>;
   create(input: { username: string; passwordHash: string; profile: UserProfile }): Promise<UserEntity>;
   updateProfile(id: string, profile: UserProfile): Promise<UserEntity>;
 }
@@ -37,6 +38,7 @@ export interface BlobStoragePort {
   put(ownerId: string, docId: string, data: Buffer): Promise<void>;
   get(ownerId: string, docId: string): Promise<Buffer | null>;
   delete(ownerId: string, docId: string): Promise<void>;
+  getUserUsageBytes(ownerId: string, excludeDocId?: string): Promise<number>;
 }
 
 export interface PasswordHasher {

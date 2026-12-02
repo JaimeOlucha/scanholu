@@ -1,5 +1,11 @@
+import { timingSafeEqual } from 'node:crypto';
 import type { AuthTokens, PublicUser, UserEntity, UserProfile } from '../domain/entities.js';
-import { ConflictError, UnauthorizedError, ValidationError } from '../domain/errors.js';
+import {
+  ConflictError,
+  ForbiddenError,
+  UnauthorizedError,
+  ValidationError,
+} from '../domain/errors.js';
 import type {
   PasswordHasher,
   RefreshTokenRepository,
@@ -8,6 +14,19 @@ import type {
 } from '../domain/ports.js';
 
 const USERNAME_RE = /^[a-zA-Z0-9._-]{3,32}$/;
+
+export interface AuthPolicy {
+  allowRegistration: boolean;
+  inviteCode: string;
+  maxUsers: number;
+}
+
+function constantTimeMatch(a: string, b: string): boolean {
+  const bufA = Buffer.from(a, 'utf8');
+  const bufB = Buffer.from(b, 'utf8');
+  if (bufA.length !== bufB.length) return false;
+  return timingSafeEqual(bufA, bufB);
+}
 
 function toPublicUser(user: UserEntity): PublicUser {
   return {
@@ -18,18 +37,51 @@ function toPublicUser(user: UserEntity): PublicUser {
 }
 
 export class AuthService {
+  private readonly policy: AuthPolicy;
+
   constructor(
     private readonly users: UserRepository,
     private readonly refreshTokens: RefreshTokenRepository,
     private readonly hasher: PasswordHasher,
     private readonly tokens: TokenService,
-  ) {}
+    policy?: Partial<AuthPolicy>,
+  ) {
+    this.policy = {
+      allowRegistration: policy?.allowRegistration ?? true,
+      inviteCode: (policy?.inviteCode ?? '').trim(),
+      maxUsers: policy?.maxUsers ?? 0,
+    };
+  }
+
+  getPublicConfig(): { allowRegistration: boolean; requireInviteCode: boolean } {
+    return {
+      allowRegistration: this.policy.allowRegistration,
+      requireInviteCode: this.policy.allowRegistration && this.policy.inviteCode.length > 0,
+    };
+  }
 
   async register(input: {
     username: string;
     password: string;
     name?: string;
+    inviteCode?: string;
   }): Promise<{ user: PublicUser; tokens: AuthTokens }> {
+    if (!this.policy.allowRegistration) {
+      throw new ForbiddenError('El registro de nuevas cuentas está desactivado');
+    }
+    if (this.policy.inviteCode.length > 0) {
+      const provided = (input.inviteCode ?? '').trim();
+      if (!provided || !constantTimeMatch(provided, this.policy.inviteCode)) {
+        throw new ForbiddenError('Código de invitación inválido');
+      }
+    }
+    if (this.policy.maxUsers > 0) {
+      const currentCount = await this.users.count();
+      if (currentCount >= this.policy.maxUsers) {
+        throw new ForbiddenError('Se ha alcanzado el límite máximo de cuentas en este servidor');
+      }
+    }
+
     const username = input.username.trim().toLowerCase();
     if (!USERNAME_RE.test(username)) {
       throw new ValidationError('Usuario: mínimo 3 caracteres (letras, números, punto o guion)');
