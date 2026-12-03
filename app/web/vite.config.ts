@@ -93,7 +93,7 @@ export default defineConfig({
         },
       },
       workbox: {
-        globPatterns: ['**/*.{html,css,js,ico,png,svg,woff2}'],
+        globPatterns: ['**/*.{html,css,js,mjs,ico,png,svg,woff2}'],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/api\//],

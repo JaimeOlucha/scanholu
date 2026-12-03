@@ -39,9 +39,15 @@ export interface AcroFormFieldInfo {
 }
 
 const WIN_RE =
-  /[^\x20-\x7E\xA0-\xFF\u20AC\u201A\u0192\u201E\u2026\u2020\u2021\u02C6\u2030\u0160\u2039\u0152\u017D\u2018\u2019\u201C\u201D\u2022\u2013\u2014\u02DC\u2122\u0161\u203A\u0153\u017E\u0178]/g;
+  /[^\n\x20-\x7E\xA0-\xFF\u20AC\u201A\u0192\u201E\u2026\u2020\u2021\u02C6\u2030\u0160\u2039\u0152\u017D\u2018\u2019\u201C\u201D\u2022\u2013\u2014\u02DC\u2122\u0161\u203A\u0153\u017E\u0178]/g;
 
-const cleanPdfText = (t: string) => String(t || '').replace(/\t/g, '  ').replace(WIN_RE, '');
+const cleanPdfText = (t: string) =>
+  String(t || '')
+    .replace(/\r\n?/g, '\n')
+    .replace(/\t/g, '  ')
+    .replace(WIN_RE, '');
+
+const cleanSingleLine = (t: string) => cleanPdfText(t).replace(/\n+/g, ' ').trim();
 
 let pdfjsReady: Promise<typeof import('pdfjs-dist')> | null = null;
 async function getPdfJs() {
@@ -53,7 +59,10 @@ async function getPdfJs() {
       ]);
       pdfjs.GlobalWorkerOptions.workerSrc = workerUrlMod.default;
       return pdfjs;
-    })();
+    })().catch((err) => {
+      pdfjsReady = null;
+      throw err;
+    });
   }
   return pdfjsReady;
 }
@@ -62,11 +71,24 @@ async function getPdfLib() {
   return import('pdf-lib');
 }
 
+function dataUrlToBytes(src: string): Uint8Array | string {
+  const comma = src.indexOf(',');
+  if (!src.startsWith('data:') || comma === -1) return src;
+  const meta = src.slice(0, comma);
+  const raw = src.slice(comma + 1);
+  if (!/;base64$/i.test(meta)) return src;
+  const bin = atob(raw);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
+
 async function embedImage(
   doc: import('pdf-lib').PDFDocument,
   src: string,
 ): Promise<import('pdf-lib').PDFImage> {
-  return src.startsWith('data:image/png') ? doc.embedPng(src) : doc.embedJpg(src);
+  const payload = dataUrlToBytes(src);
+  return src.startsWith('data:image/png') ? doc.embedPng(payload) : doc.embedJpg(payload);
 }
 
 export const pdfEngine = {
@@ -228,7 +250,7 @@ export const pdfEngine = {
       }
     }
 
-    if (opts.title) out.setTitle(cleanPdfText(opts.title));
+    if (opts.title) out.setTitle(cleanSingleLine(opts.title));
     out.setProducer('Scanholu');
     out.setCreator('Scanholu');
     out.setModificationDate(new Date());
@@ -353,7 +375,7 @@ export const pdfEngine = {
         pg.drawImage(img, { x: x0 + 4, y: y + 4, width: iw, height: ih });
       }
       pg.drawLine({ start: { x: x0, y }, end: { x: x0 + w, y }, thickness: 0.7, color: rule });
-      const lab = cleanPdfText(label);
+      const lab = cleanSingleLine(label);
       if (lab) pg.drawText(lab, { x: x0, y: y - 14, size: 9.5, font: F, color: mute });
     };
 
@@ -401,7 +423,7 @@ export const pdfEngine = {
       }
     }
 
-    if (opts.title) d.setTitle(cleanPdfText(opts.title));
+    if (opts.title) d.setTitle(cleanSingleLine(opts.title));
     d.setProducer('Scanholu');
     d.setCreator('Scanholu');
     return d.save();

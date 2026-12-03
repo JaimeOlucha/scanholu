@@ -160,6 +160,7 @@ export function DocCreatorView({
       rawTitle.length > 3 && rawTitle === rawTitle.toUpperCase()
         ? rawTitle.charAt(0) + rawTitle.slice(1).toLowerCase()
         : rawTitle;
+    onSaveDraft({ tpl: tplName, blocks, at: Date.now() });
     onBusy('Maquetando documento…');
     try {
       const bytes = await pdfEngine.buildDocument(blocks, { sigs: sigMap, title });

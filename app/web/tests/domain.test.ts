@@ -15,6 +15,7 @@ import {
   quadArea,
 } from '../src/shared/adapters/scanner/algorithms';
 import { HistoryStack } from '../src/shared/lib/history';
+import { pdfEngine } from '../src/shared/adapters/pdf/pdfEngine';
 
 describe('HistoryStack (CA-4: Undo & Redo)', () => {
   it('supports undo, redo, branch clearing, and merge window', () => {
@@ -141,5 +142,37 @@ describe('Scanner pure geometry & border detection (CA-3)', () => {
     expect(res.found).toBe(true);
     expect(res.corners[0].x).toBeGreaterThan(0.1);
     expect(res.corners[2].x).toBeLessThan(0.9);
+  });
+});
+
+describe('PDF document builder (multiline & embedded signature)', () => {
+  it('builds a valid PDF with multiline text and PNG signature data URL', async () => {
+    const tinyPng =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+    const bytes = await pdfEngine.buildDocument(
+      [
+        { id: '1', type: 'title', text: 'AUTORIZACIÓN', align: 'center' },
+        { id: '2', type: 'para', text: 'Primera línea.\n\nSegunda línea con acentos: áéíóúñ.' },
+        { id: '3', type: 'sign', text: 'Fdo.: Persona de prueba', sigId: 'sig1', align: 'left' },
+      ],
+      {
+        title: 'Autorización',
+        sigs: {
+          sig1: {
+            id: 'sig1',
+            owner: 'u1',
+            kind: 'firma',
+            label: 'Firma 1',
+            dataUrl: tinyPng,
+            ratio: 2,
+            createdAt: 1,
+            updatedAt: 1,
+            isDefault: true,
+          },
+        },
+      },
+    );
+    expect(bytes.byteLength).toBeGreaterThan(500);
+    expect(new TextDecoder().decode(bytes.slice(0, 5))).toBe('%PDF-');
   });
 });
